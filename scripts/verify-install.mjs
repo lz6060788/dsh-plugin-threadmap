@@ -5,6 +5,16 @@ import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { runInNewContext } from 'node:vm'
 
+export class StaleInstall extends Error {}
+
+export function checkEntry(entry, version, integrity) {
+  assert.ok(entry?.version, 'Missing package in the consumer lockfile')
+  if (entry.version !== version) {
+    throw new StaleInstall('Installed ' + entry.version + ' while waiting for ' + version)
+  }
+  assert.equal(entry.integrity, integrity)
+}
+
 export async function verifyInstall({ consumer, name, version, integrity, tarball }) {
   await mkdir(consumer)
   await writeFile(join(consumer, 'package.json'), '{"private":true}')
@@ -14,9 +24,7 @@ export async function verifyInstall({ consumer, name, version, integrity, tarbal
   execFileSync(process.execPath, [process.env.npm_execpath, 'install', ...source,
     '--ignore-scripts', '--no-audit', '--no-fund', '--package-lock=true', '--save-exact'], { cwd: consumer })
   const lock = JSON.parse(await readFile(join(consumer, 'package-lock.json'), 'utf8'))
-  const entry = lock.packages['node_modules/' + name]
-  assert.equal(entry.version, version)
-  assert.equal(entry.integrity, integrity)
+  checkEntry(lock.packages['node_modules/' + name], version, integrity)
 
   const dir = join(consumer, 'node_modules', name)
   const pkg = JSON.parse(await readFile(join(dir, 'package.json'), 'utf8'))

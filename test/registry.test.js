@@ -1,6 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { planRelease } from '../scripts/registry.mjs'
+import { checkEntry, StaleInstall } from '../scripts/verify-install.mjs'
 
 const integrity = 'sha512-' + 'a'.repeat(86) + '=='
 const info = { name: 'dsh-plugin-threadmap', 'dist-tags': { latest: '0.1.9' },
@@ -10,6 +11,15 @@ test('first publication and forward releases are allowed', () => {
   assert.equal(planRelease(null, '0.1.0', integrity), 'publish')
   assert.equal(planRelease(info, '0.1.10', integrity), 'publish')
   assert.equal(planRelease(info, '1.0.0', integrity), 'publish')
+})
+
+test('retry only a stale installation, never an integrity error or a missing entry', () => {
+  for (const version of ['0.0.0-stage', '0.1.8']) {
+    assert.throws(() => checkEntry({ version }, '0.1.9', integrity), StaleInstall)
+  }
+  assert.throws(() => checkEntry({ version: '0.1.9', integrity: 'other' }, '0.1.9', integrity), assert.AssertionError)
+  assert.throws(() => checkEntry(undefined, '0.1.9', integrity), assert.AssertionError)
+  checkEntry({ version: '0.1.9', integrity }, '0.1.9', integrity)
 })
 
 test('repeating the exact current release is safe, changing its content is not', () => {

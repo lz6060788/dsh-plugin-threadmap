@@ -3,7 +3,7 @@ import { appendFile, mkdir, mkdtemp } from 'node:fs/promises'
 import { join, resolve } from 'node:path'
 import { setTimeout as delay } from 'node:timers/promises'
 import { pathToFileURL } from 'node:url'
-import { verifyInstall } from './verify-install.mjs'
+import { StaleInstall, verifyInstall } from './verify-install.mjs'
 
 const name = 'dsh-plugin-threadmap'
 const stable = /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$/
@@ -48,11 +48,18 @@ async function main() {
       const pkg = info?.versions?.[VERSION]
       if (pkg) assert.equal(pkg.dist.integrity, INTEGRITY)
       if (pkg && info['dist-tags'].latest === VERSION) {
-        console.log('Verified', name, VERSION, 'latest and integrity')
         const build = resolve('build')
         await mkdir(build, { recursive: true })
         const work = await mkdtemp(join(build, 'registry-'))
-        await verifyInstall({ consumer: join(work, 'consumer'), name, version: VERSION, integrity: INTEGRITY })
+        // npm install's abbreviated metadata can lag behind the full registry response.
+        try {
+          await verifyInstall({ consumer: join(work, 'consumer'), name, version: VERSION, integrity: INTEGRITY })
+        } catch (err) {
+          if (!(err instanceof StaleInstall)) throw err
+          console.warn(err.message)
+          continue
+        }
+        console.log('Verified', name, VERSION, 'latest and integrity')
         return
       }
     }

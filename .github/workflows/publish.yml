@@ -72,23 +72,22 @@ jobs:
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: threadmap-npm
-      - name: Publish the tested tarball
+      - name: Publish the tested tarball with npm trusted publishing
         env:
           VERSION: ${{ needs.test.outputs.version }}
           INTEGRITY: ${{ needs.test.outputs.integrity }}
-          NPM_TOKEN: ${{ secrets.NPM_TOKEN }}
         run: |
           set -euo pipefail
           file="./dsh-plugin-threadmap-$VERSION.tgz"
           test "sha512-$(openssl dgst -sha512 -binary "$file" | openssl base64 -A)" = "$INTEGRITY"
-          if [[ -n "$NPM_TOKEN" ]]; then
-            printf '%s\n' '//registry.npmjs.org/:_authToken=${NPM_TOKEN}' > "$RUNNER_TEMP/npmrc"
-            export NPM_CONFIG_USERCONFIG="$RUNNER_TEMP/npmrc"
-          fi
-          npm publish "$file" --ignore-scripts --registry=https://registry.npmjs.org/ --provenance --access public --tag latest
+          test -n "$ACTIONS_ID_TOKEN_REQUEST_URL"
+          npm publish "$file" --ignore-scripts --registry=https://registry.npmjs.org/ --access public --tag latest
 
   verify:
     needs: [test, publish]
+    if: >-
+      !cancelled() && needs.test.result == 'success' &&
+      (needs.publish.result == 'success' || needs.test.outputs.plan == 'skip')
     runs-on: ubuntu-latest
     timeout-minutes: 22
     steps:
@@ -99,8 +98,8 @@ jobs:
         with:
           node-version: '24'
           package-manager-cache: false
-      - name: Wait for npm latest and verify archive integrity
+      - name: Verify npm latest, integrity and a clean installation
         env:
           VERSION: ${{ needs.test.outputs.version }}
           INTEGRITY: ${{ needs.test.outputs.integrity }}
-        run: node scripts/registry.mjs verify
+        run: npm run verify:published

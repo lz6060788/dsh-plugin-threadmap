@@ -33,6 +33,7 @@
     "test:ui": "npm run build && node scripts/smoke-ui.mjs",
     "test:host": "node scripts/smoke-host.mjs",
     "check:package": "npm run build && node scripts/check-package.mjs",
+    "verify:published": "node scripts/registry.mjs verify",
     "prepack": "npm run build"
   },
   "devDependencies": {

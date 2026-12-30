@@ -1,0 +1,106 @@
+name: Test and publish Threadmap
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+    tags: ['v[0-9]+.[0-9]+.[0-9]+']
+
+permissions:
+  contents: read
+
+concurrency:
+  group: threadmap-${{ github.ref_type == 'tag' && 'npm' || github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  test:
+    if: github.repository == 'lz6060788/dsh-plugin-threadmap' && !github.event.deleted
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    outputs:
+      version: ${{ steps.pack.outputs.version }}
+      integrity: ${{ steps.pack.outputs.integrity }}
+      plan: ${{ steps.registry.outputs.plan }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '24'
+          package-manager-cache: false
+      - run: npm ci --ignore-scripts --no-audit --no-fund
+      - run: npm test
+      - run: npm run test:ui
+      - id: pack
+        run: npm run check:package
+      - name: Check npm version and integrity
+        id: registry
+        if: github.event_name == 'push' && github.ref_type == 'tag' && github.event.created
+        env:
+          VERSION: ${{ steps.pack.outputs.version }}
+          INTEGRITY: ${{ steps.pack.outputs.integrity }}
+        run: node scripts/registry.mjs plan
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: steps.registry.outputs.plan == 'publish'
+        with:
+          name: threadmap-npm
+          path: ${{ steps.pack.outputs.archive }}
+          if-no-files-found: error
+          retention-days: 5
+          compression-level: 0
+
+  publish:
+    needs: test
+    if: >-
+      github.event_name == 'push' && github.ref_type == 'tag' &&
+      github.event.created && !github.event.deleted &&
+      github.ref_name == format('v{0}', needs.test.outputs.version) &&
+      needs.test.outputs.plan == 'publish'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      id-token: write
+    steps:
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '24'
+          package-manager-cache: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: threadmap-npm
+      - name: Publish the tested tarball
+        env:
+          VERSION: ${{ needs.test.outputs.version }}
+          INTEGRITY: ${{ needs.test.outputs.integrity }}
+          NPM_TOKEN: ${{ secrets.NPM_TOKEN }}
+        run: |
+          set -euo pipefail
+          file="./dsh-plugin-threadmap-$VERSION.tgz"
+          test "sha512-$(openssl dgst -sha512 -binary "$file" | openssl base64 -A)" = "$INTEGRITY"
+          if [[ -n "$NPM_TOKEN" ]]; then
+            printf '%s\n' '//registry.npmjs.org/:_authToken=${NPM_TOKEN}' > "$RUNNER_TEMP/npmrc"
+            export NPM_CONFIG_USERCONFIG="$RUNNER_TEMP/npmrc"
+          fi
+          npm publish "$file" --ignore-scripts --registry=https://registry.npmjs.org/ --provenance --access public --tag latest
+
+  verify:
+    needs: [test, publish]
+    runs-on: ubuntu-latest
+    timeout-minutes: 22
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '24'
+          package-manager-cache: false
+      - name: Wait for npm latest and verify archive integrity
+        env:
+          VERSION: ${{ needs.test.outputs.version }}
+          INTEGRITY: ${{ needs.test.outputs.integrity }}
+        run: node scripts/registry.mjs verify

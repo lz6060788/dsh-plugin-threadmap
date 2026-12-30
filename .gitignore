@@ -1,0 +1,11 @@
+node_modules/
+dist/
+.local/
+.office/
+release/
+build/
+.npmrc
+.env*
+*.log
+*.tgz
+preview.html

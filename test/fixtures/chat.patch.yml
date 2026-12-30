@@ -1,0 +1,11 @@
+- id: session-title-llm
+  disabled: true
+- id: desktop-product-telemetry
+  disabled: true
+- id: session-telemetry-otel
+  disabled: true
+- id: product-analytics
+  disabled: true
+- insert:
+    - id: threadmap-fixture
+      name: ../../test/fixtures/chat.mjs

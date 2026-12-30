@@ -1,0 +1,41 @@
+{
+  "name": "dsh-plugin-threadmap",
+  "version": "0.1.0",
+  "description": "对话脉络 · Search and navigate long DeepSeek Harness conversations with an interactive branch map.",
+  "keywords": ["dsh", "dsh-plugin", "deepseek-harness", "conversation", "dag", "navigation"],
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/lz6060788/dsh-plugin-threadmap.git"
+  },
+  "homepage": "https://github.com/lz6060788/dsh-plugin-threadmap#readme",
+  "bugs": "https://github.com/lz6060788/dsh-plugin-threadmap/issues",
+  "publishConfig": {
+    "registry": "https://registry.npmjs.org/",
+    "access": "public"
+  },
+  "type": "module",
+  "main": "./src/host.js",
+  "exports": {
+    ".": "./src/host.js",
+    "./client": "./dist/client.js",
+    "./package.json": "./package.json",
+    "./locale/*.json": "./locale/*.json"
+  },
+  "files": ["src/host.js", "dist/client.js", "locale", "cordis.patch.yml", "README.md"],
+  "engines": { "dsh": "0.4.0-rc.1" },
+  "dsh": {
+    "bundle": { "patch": "./cordis.patch.yml" },
+    "client": { "platform": "web", "inject": ["@deepseek-ai/dsh-client-ui-chat"] }
+  },
+  "scripts": {
+    "build": "node scripts/build.mjs",
+    "test": "node --test test/*.test.js",
+    "test:ui": "npm run build && node scripts/smoke-ui.mjs",
+    "test:host": "node scripts/smoke-host.mjs",
+    "prepack": "npm run build"
+  },
+  "devDependencies": {
+    "esbuild": "0.25.12",
+    "playwright-core": "1.61.1"
+  }
+}

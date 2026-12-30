@@ -1,19 +1,37 @@
 # 发布对话脉络
 
-发布对象为 [dsh-plugin-threadmap](https://www.npmjs.com/package/dsh-plugin-threadmap)，对应 [GitHub 仓库](https://github.com/lz6060788/dsh-plugin-threadmap) 中的 [publish.yml](../.github/workflows/publish.yml)。
+[dsh-plugin-threadmap](https://www.npmjs.com/package/dsh-plugin-threadmap) 使用 [GitHub Actions](https://github.com/lz6060788/dsh-plugin-threadmap/actions/workflows/publish.yml) 和 [npm 可信发布](https://docs.npmjs.com/trusted-publishers/)。日常提交和拉取请求只运行检查。只有维护者明确指定版本并推送对应标签，才会触发发布流程。
 
-## 首次设置
+## 首次发布与授权
 
-GitHub Actions 在收到正式版本标签时发布。新包首次发布需要 npm 的写入授权，后续推荐使用 [npm 可信发布](https://docs.npmjs.com/trusted-publishers/)。
+下面两步只需执行一次。请在仓库根目录操作，使用 npm 官方源和支持 [npm trust](https://docs.npmjs.com/cli/v11/commands/npm-trust/) 的 CLI。
 
-- **包还不存在时**，可以在本地以有发布权限的 npm 账号执行 `npm run check:package`，再执行 `npm publish ./build/dsh-plugin-threadmap-0.1.0.tgz --registry=https://registry.npmjs.org/ --access public --ignore-scripts`。使用与清单匹配的文件名。也可以通过下一项的 GitHub Actions 方式直接发布首版。
-- **使用令牌发布时**，由维护者在目标仓库的 Actions secrets 配置 `NPM_TOKEN`。使用仅有必要包写权限、支持非交互发布的细粒度令牌，注意到期时间。不要把值写进 Git、工作流文件或日志。
-- **使用 OIDC 时**，在 npm 包设置中添加 GitHub Actions 可信发布者，填入所有者 `lz6060788`、仓库 `dsh-plugin-threadmap`、工作流文件名 `publish.yml`，Environment 留空，授予发布权限。可用支持 [npm trust](https://docs.npmjs.com/cli/v11/commands/npm-trust/) 的 CLI 完成同一配置。切换后移除仓库的 `NPM_TOKEN`。未配置令牌时工作流直接使用 OIDC。
+1. 在干净的 `main` 提交上运行测试。用维护者的 npm 账号登录，按 CLI 给出的官方链接分别确认登录和首次发布。上传 `check:package` 生成并验证过的压缩包。
 
-## 发布新版本
+```sh
+npm ci --ignore-scripts
+npm test
+npm run test:ui
+npm run check:package
+npm login --auth-type=web --registry=https://registry.npmjs.org/
+npm whoami --registry=https://registry.npmjs.org/
+npm publish ./build/dsh-plugin-threadmap-0.1.0.tgz --access public --tag latest --ignore-scripts --registry=https://registry.npmjs.org/
+```
 
-1. 在 `main` 上更新 `package.json` 和 `package-lock.json`，例如 `npm version patch --no-git-tag-version`。运行 `npm test`、`npm run test:ui`、`npm run check:package`。
-2. 提交版本文件并推送 `main`。普通推送和拉取请求只做验证。确认通过后，为该提交创建与版本完全匹配的标签并推送。下面的 PowerShell 命令会触发公开发布。
+2. 确认首版已经能从官方源安装，再授权本仓库的 [publish.yml](../.github/workflows/publish.yml) 使用 OIDC。通过 npm 本人验证后，核对仓库、工作流文件和发布权限。Environment 留空。Actions 无需保存 npm 令牌。
+
+```sh
+npm trust github dsh-plugin-threadmap --repo lz6060788/dsh-plugin-threadmap --file publish.yml --allow-publish --yes --registry=https://registry.npmjs.org/
+npm trust list dsh-plugin-threadmap --registry=https://registry.npmjs.org/
+```
+
+最后给同一提交推送 `v0.1.0` 标签。工作流会比对已发布包的完整性，跳过重复上传，继续执行安装验证。
+
+## 后续发版
+
+1. 在 `main` 上执行 `npm version X.Y.Z --no-git-tag-version`，把 `X.Y.Z` 替换为指定的正式版本号。确认 `package.json` 和 `package-lock.json` 版本一致。
+2. 运行 `npm test`、`npm run test:ui` 和 `npm run check:package`。提交版本文件，推送 `main`，确认 CI 通过。
+3. 在对应提交上运行下列 PowerShell 命令。推送新标签会公开发布。
 
 ```powershell
 $version = (Get-Content package.json -Raw | ConvertFrom-Json).version
@@ -21,7 +39,8 @@ git tag -a "v$version" -m "Threadmap $version"
 git push origin "refs/tags/v$version"
 ```
 
-3. 在 [Actions](https://github.com/lz6060788/dsh-plugin-threadmap/actions/workflows/publish.yml) 查看结果。工作流仅接受已合入 `main` 的 `vX.Y.Z` 新标签。发布作业会重新校验打包作业输出的 SHA-512，发布后轮询官方仓库并比对 `latest` 和包完整性。
-4. 遇到发布超时，先运行 `npm view dsh-plugin-threadmap version dist.integrity --registry=https://registry.npmjs.org/` 核实结果。工作流可重跑，已发布且完整性相同的当前版本会跳过上传。遇到同版本内容不一致或版本倒退时，工作流终止。
+4. 在 Actions 核对 `test`、`publish` 和 `verify`。工作流要求新标签 `vX.Y.Z` 指向已合入 `main` 的提交，版本与清单一致。只有发布作业拥有 `id-token: write` 权限。它校验 SHA-512 后上传同一份包。验证作业从 npm 官方源使用空缓存安装 `@latest`，检查版本、完整性、服务端和客户端入口、补丁及中英文文案。
 
-工作流只在发布作业使用 npm 授权。请限制仓库写权限，尤其是工作流和版本标签的修改权限。
+## 超时或重跑
+
+先用 `npm view dsh-plugin-threadmap version dist.integrity --registry=https://registry.npmjs.org/` 查询结果，对照 `check:package` 输出。相同版本、相同内容且仍为 `latest` 时，可重跑完整工作流验证安装。同版本内容不同或版本倒退会终止流程。请勿移动已推送的版本标签。

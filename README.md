@@ -11,13 +11,13 @@
 已在 **DeepSeek Harness 0.4.0-rc.1** 的 Chat 视图中验证。安装到桌面版时，在终端执行以下命令。
 
 ```sh
-dsh plugin --profile desktop add dsh-plugin-threadmap
+dsh plugin --profile desktop add dsh-plugin-threadmap@latest --registry=https://registry.npmjs.org/ --ignore-scripts
 ```
 
 使用 Web 版时把 `desktop` 改为 `web`。Windows 桌面版找不到 `dsh` 命令时，可在安装目录打开 PowerShell，调用自带的 CLI。
 
 ```powershell
-& '.\resources\runtime\cli\bin\dsh.cmd' plugin --profile desktop add dsh-plugin-threadmap
+& '.\resources\runtime\cli\bin\dsh.cmd' plugin --profile desktop add dsh-plugin-threadmap@latest --registry=https://registry.npmjs.org/ --ignore-scripts
 ```
 
 打开一段有文字消息的对话即可看到地图。如果当前窗口尚未加载插件，完全退出 DSH 再重新打开。没有文字消息的空白会话不会显示地图。
@@ -75,3 +75,7 @@ npm run test:host -- 'C:\Path\To\DeepSeek Harness' --long
 ```
 
 此命令在 `.local/` 中创建独立的临时 DSH 环境，生成模拟会话，不会向模型发消息。追加 `--screenshots` 可以重新生成本文的四张截图。
+
+## 版本与发布
+
+日常开发不改版本号。维护者明确指定新版本后，推送与清单一致的正式版本标签，由 GitHub Actions 通过 npm 可信发布（OIDC）上传测试过的包，再从空缓存安装并验证。普通提交只运行检查。详见[发布说明](docs/publishing.md)。
